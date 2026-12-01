@@ -17,6 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/standings", label: "Standings" },
     { href: "/draft", label: "Draft Results" },
     { href: "/league-history", label: "League History" },
+    { href: "/rules", label: "Rules" },
     ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
   ];
 
