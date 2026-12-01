@@ -3,7 +3,7 @@ import { REQUIRED_ROSTER_SLOTS } from "@/lib/league-rules";
 const RosterSlotLabels: Record<string, string> = {
   BIG_TEN: "Big Ten",
   BIG_TWELVE: "Big 12",
-  SEC: "SEC",
+  SEC: "ACC",
   ACC: "ACC",
   GROUP_OF_FIVE: "Group of Five",
   FCS: "FCS",
@@ -147,12 +147,12 @@ export default function RulesPage() {
             {
               label: "CFP appearance",
               points: "+2",
-              detail: "Awarded once to each team the first time it appears in a CFP-designated game.",
+              detail: "Awarded once instead of the bye bonus to a team that makes the CFP and plays in the first round.",
             },
             {
               label: "CFP first-round bye",
               points: "+4",
-              detail: "Awarded only to the teams that receive a first-round bye. Teams entering through a CFP first-round win do not receive this +4 bonus.",
+              detail: "Awarded once instead of the +2 appearance bonus only to teams that receive a first-round bye.",
             },
             {
               label: "CFP quarterfinal win",
@@ -183,12 +183,12 @@ export default function RulesPage() {
             {
               label: "FCS playoff appearance",
               points: "+2",
-              detail: "Awarded once to each team the first time it appears in an FCS playoff game.",
+              detail: "Awarded once instead of the bye bonus to a team that makes the playoffs and plays in the first round.",
             },
             {
               label: "FCS first-round bye",
               points: "+4",
-              detail: "Awarded only to teams that receive an FCS first-round bye, such as Montana State. Teams that play and win a first-round game do not receive this bonus.",
+              detail: "Awarded once instead of the +2 appearance bonus only to teams that receive an FCS first-round bye.",
             },
             {
               label: "FCS quarterfinal win",
