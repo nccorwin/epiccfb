@@ -1,7 +1,7 @@
 import { calculateTeamGamePoints } from "@/lib/scoring";
 import { canonicalizeTeamName } from "@/lib/team-name";
 import { POSTSEASON_PERIOD, SEASON_PERIODS, type SeasonPeriodValue } from "@/lib/season-periods";
-import { calculatePostseasonGameBonusPoints, createPostseasonBonusTracker } from "@/lib/game-bonus";
+import { addPostseasonByeTeams, calculatePostseasonGameBonusPoints, createPostseasonBonusTracker } from "@/lib/game-bonus";
 
 export type SeasonHistoryManager = {
   key: string;
@@ -245,6 +245,10 @@ export function buildSeasonSummaries(
   const periodSummaries: Record<string, PeriodSummary[]> = {};
 
   const postseasonBonusTracker = createPostseasonBonusTracker();
+  const postseasonPayload = periodPayloads.find((payload) => payload.periodValue === POSTSEASON_PERIOD.value);
+  if (postseasonPayload) {
+    addPostseasonByeTeams(postseasonBonusTracker, postseasonPayload.games);
+  }
 
   for (const periodPayload of periodPayloads) {
     const managerSummaryMap = new Map<string, WeekSummary>();

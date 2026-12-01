@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { fetchCurrentSeasonLeagueContext } from "@/lib/active-league";
 import { CURRENT_SEASON } from "@/lib/current-season";
 import { calculateTeamGamePoints } from "@/lib/scoring";
-import { calculateGameBonusPoints, calculatePostseasonGameBonusPoints, createPostseasonBonusTracker } from "@/lib/game-bonus";
+import { addPostseasonByeTeams, calculateGameBonusPoints, calculatePostseasonGameBonusPoints, createPostseasonBonusTracker } from "@/lib/game-bonus";
 import { canonicalizeTeamName } from "@/lib/team-name";
 import { getCurrentSeasonPeriod, getSeasonPeriodLabel, POSTSEASON_PERIOD, SEASON_PERIODS, type SeasonPeriodValue } from "@/lib/season-periods";
 import { getOwnerByTeamForPeriod, type SeasonHistoryManager } from "@/lib/season-summary";
@@ -442,6 +442,7 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
   const postseasonScoringByKey = useMemo(() => {
     const scored = new Map<string, PostseasonScoringResult>();
     const tracker = createPostseasonBonusTracker();
+    addPostseasonByeTeams(tracker, games);
     for (const team of priorFcsFirstRoundTeams) {
       tracker.fcsAppearanceTeams.add(team);
     }

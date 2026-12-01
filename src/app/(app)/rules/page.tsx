@@ -96,8 +96,8 @@ export default function RulesPage() {
             },
             {
               label: "No spread available",
-              points: "No ATS points",
-              detail: "Without a usable line, the team receives no cover, miss, or push point. A completed score still awards an outright win point.",
+              points: "+0.5 each",
+              detail: "When a matchup includes a team outside FBS/FCS or no usable spread exists, each team receives +0.5 rather than being penalized for an obscure opponent.",
             },
           ]}
         />
@@ -119,10 +119,10 @@ export default function RulesPage() {
         </p>
         <PointsTable
           rows={[
-            { label: "Underdog by 7 to 9.5", points: "+0.5", detail: "Winning team was at least a 7-point underdog and won outright." },
-            { label: "Underdog by 10 to 13", points: "+1", detail: "Winning team was at least a 10-point underdog and won outright." },
+            { label: "Underdog by 7 to 9.5", points: "+0.5", detail: "Winning team was a 7-to-9.5-point underdog and won outright." },
+            { label: "Underdog by 10 to 13", points: "+1", detail: "Winning team was a 10-to-13-point underdog and won outright." },
             { label: "Underdog by 13.5+", points: "+1.5", detail: "Winning team was at least a 13.5-point underdog and won outright." },
-            { label: "Favored or +7 underdog", points: "0", detail: "No upset bonus is added outside the listed underdog thresholds." },
+            { label: "Underdog of < 7 or favorite", points: "0", detail: "No upset bonus is added outside the listed underdog thresholds." },
           ]}
         />
         <p>
@@ -133,16 +133,15 @@ export default function RulesPage() {
 
       <RuleCard title="Conference championship bonus" accent="sky">
         <p>
-          Both teams receive <strong className="text-white">+2 bonus points</strong> for participating in a recognized
-          conference championship. This bonus is not a makeup for an outright win or spread result; it is added to
-          the team&apos;s normal scoring.
+          Teams that reach their respective conference championship game receive <strong className="text-white">+2 bonus points</strong>.
+          This bonus is added to the team&apos;s normal win and spread scoring.
         </p>
         <p className="text-slate-400">
           CFP and FCS championship designations are excluded from this conference championship label.
         </p>
       </RuleCard>
 
-      <RuleCard title="College Football Playoff bonuses" accent="violet">
+      <RuleCard title="CFP bonus" accent="violet">
         <PointsTable
           rows={[
             {
@@ -151,14 +150,14 @@ export default function RulesPage() {
               detail: "Awarded once to each team the first time it appears in a CFP-designated game.",
             },
             {
-              label: "CFP quarterfinal appearance",
+              label: "CFP first-round bye",
               points: "+4",
-              detail: "Quarterfinal appearance replaces the normal +2 first-appearance bonus, so the team earns +4 once.",
+              detail: "Awarded only to the teams that receive a first-round bye. Teams entering through a CFP first-round win do not receive this +4 bonus.",
             },
             {
               label: "CFP quarterfinal win",
               points: "+1",
-              detail: "Added to the winning team for each victory in a quarterfinal.",
+              detail: "Added to the winning team for a quarterfinal victory.",
             },
             {
               label: "CFP semifinal win",
@@ -178,18 +177,18 @@ export default function RulesPage() {
         </p>
       </RuleCard>
 
-      <RuleCard title="FCS playoff bonuses" accent="emerald">
+      <RuleCard title="FCS playoff bonus" accent="emerald">
         <PointsTable
           rows={[
             {
-              label: "FCS first-round appearance",
+              label: "FCS playoff appearance",
               points: "+2",
               detail: "Awarded once to each team the first time it appears in an FCS playoff game.",
             },
             {
-              label: "FCS second-round appearance",
+              label: "FCS first-round bye",
               points: "+4",
-              detail: "Awarded when the team’s first FCS playoff appearance is in the second round.",
+              detail: "Awarded only to teams that receive an FCS first-round bye, such as Montana State. Teams that play and win a first-round game do not receive this bonus.",
             },
             {
               label: "FCS quarterfinal win",
@@ -255,27 +254,6 @@ export default function RulesPage() {
           historic league results. Admin-performed corrections should be resolved in the league&apos;s official records.
         </p>
       </RuleCard>
-
-      <section className="rounded-3xl border border-white/10 bg-slate-950/40 p-6">
-        <h2 className="text-lg font-semibold text-white">Quick scoring recap</h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            ["Win", "1 point"],
-            ["Cover", "1 point"],
-            ["Spread push", "0.5 point"],
-            ["Conference title", "2 bonus points"],
-            ["CFP/FCS appearance", "2–4 points"],
-            ["Playoff win", "1–3 bonus points"],
-            ["Underdog upset", "0.5–1.5 points"],
-            ["Maximum plus bonuses", "Varies by result"],
-          ].map(([label, points]) => (
-            <div key={label} className="rounded-2xl border border-white/10 bg-slate-900/60 p-4">
-              <p className="text-sm text-slate-400">{label}</p>
-              <p className="mt-1 font-semibold text-emerald-300">{points}</p>
-            </div>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import { canonicalizeTeamName } from "@/lib/team-name";
+
 export type BonusGame = {
   homeTeam: string;
   awayTeam: string;
@@ -14,6 +16,8 @@ export type BonusBreakdown = {
 export type PostseasonBonusTracker = {
   cfpAppearanceTeams: Set<string>;
   fcsAppearanceTeams: Set<string>;
+  cfpByeTeams: Set<string>;
+  fcsByeTeams: Set<string>;
 };
 
 function getUnderdogUpsetBonus(spread: number | null | undefined) {
@@ -55,55 +59,67 @@ function isFcsGame(notes: string | null | undefined) {
   return Boolean(notes && notes.includes("FCS Championship"));
 }
 
-function getRoundWinBonus(notes: string | null | undefined, winningSide: "home" | "away") {
-  if (!notes) {
-    return 0;
-  }
-
-  if (notes.includes("Quarterfinal")) {
-    return 1;
-  }
-
-  if (notes.includes("Semifinal")) {
-    return 2;
-  }
-
-  if (notes.includes("National Championship") || notes === "FCS Championship") {
-    return 3;
-  }
-
-  return 0;
-}
-
 export function createPostseasonBonusTracker(): PostseasonBonusTracker {
   return {
     cfpAppearanceTeams: new Set<string>(),
     fcsAppearanceTeams: new Set<string>(),
+    cfpByeTeams: new Set<string>(),
+    fcsByeTeams: new Set<string>(),
   };
 }
 
-function getCfpAppearanceBonus(notes: string | null | undefined) {
-  if (!notes) {
-    return 0;
-  }
-
-  if (notes.includes("Quarterfinal")) {
-    return 4;
-  }
-
-  return 2;
+function getCfpAppearanceBonus(teamName: string, tracker: PostseasonBonusTracker) {
+  return tracker.cfpByeTeams.has(teamName) ? 4 : 2;
 }
 
-function getFcsAppearanceBonus(notes: string | null | undefined) {
-  if (!notes) {
-    return 0;
+function getFcsAppearanceBonus(teamName: string, tracker: PostseasonBonusTracker) {
+  return tracker.fcsByeTeams.has(teamName) ? 4 : 2;
+}
+
+export function addPostseasonByeTeams(
+  tracker: PostseasonBonusTracker,
+  games: Array<{ homeTeam: string; awayTeam: string; notes?: string | null }>,
+) {
+  const cfpFirstRoundTeams = new Set<string>();
+  const cfpLaterRoundTeams = new Set<string>();
+  const fcsFirstRoundTeams = new Set<string>();
+  const fcsSecondRoundTeams = new Set<string>();
+
+  for (const game of games) {
+    const notes = game.notes ?? "";
+    const homeTeam = canonicalizeTeamName(game.homeTeam);
+    const awayTeam = canonicalizeTeamName(game.awayTeam);
+
+    if (notes.includes("College Football Playoff") && notes.includes("First Round")) {
+      cfpFirstRoundTeams.add(homeTeam);
+      cfpFirstRoundTeams.add(awayTeam);
+    }
+    if (notes.includes("College Football Playoff") && (notes.includes("Quarterfinal") || notes.includes("Semifinal") || notes.includes("National Championship"))) {
+      cfpLaterRoundTeams.add(homeTeam);
+      cfpLaterRoundTeams.add(awayTeam);
+    }
+
+    if (notes.includes("FCS Championship") && notes.includes("First Round")) {
+      fcsFirstRoundTeams.add(homeTeam);
+      fcsFirstRoundTeams.add(awayTeam);
+    }
+    if (notes.includes("FCS Championship") && notes.includes("Second Round")) {
+      fcsSecondRoundTeams.add(homeTeam);
+      fcsSecondRoundTeams.add(awayTeam);
+    }
   }
 
-  if (notes.includes("Second Round")) {
-    return 4;
+  for (const team of cfpLaterRoundTeams) {
+    if (!cfpFirstRoundTeams.has(team)) {
+      tracker.cfpByeTeams.add(team);
+    }
   }
 
-  return 2;
+  for (const team of fcsSecondRoundTeams) {
+    if (!fcsFirstRoundTeams.has(team)) {
+      tracker.fcsByeTeams.add(team);
+    }
+  }
 }
 
 export function calculateGameBonusPoints({
@@ -165,20 +181,20 @@ export function calculateGameBonusPoints({
   if (homeWin) {
     homeBonus += getUnderdogUpsetBonus(spreadHome);
     if (isCfpGame(notes)) {
-      homeBonus += getRoundWinBonus(notes, "home");
+      homeBonus += 1;
     }
     if (isFcsGame(notes)) {
-      homeBonus += getRoundWinBonus(notes, "home");
+      homeBonus += 1;
     }
   }
 
   if (awayWin) {
     awayBonus += getUnderdogUpsetBonus(spreadAway);
     if (isCfpGame(notes)) {
-      awayBonus += getRoundWinBonus(notes, "away");
+      awayBonus += 1;
     }
     if (isFcsGame(notes)) {
-      awayBonus += getRoundWinBonus(notes, "away");
+      awayBonus += 1;
     }
   }
 
@@ -205,22 +221,22 @@ export function calculatePostseasonGameBonusPoints({
 
   if (isCfpGame(notes)) {
     if (!tracker.cfpAppearanceTeams.has(game.homeTeam)) {
-      homeBonus += getCfpAppearanceBonus(notes);
+      homeBonus += getCfpAppearanceBonus(game.homeTeam, tracker);
       tracker.cfpAppearanceTeams.add(game.homeTeam);
     }
     if (!tracker.cfpAppearanceTeams.has(game.awayTeam)) {
-      awayBonus += getCfpAppearanceBonus(notes);
+      awayBonus += getCfpAppearanceBonus(game.awayTeam, tracker);
       tracker.cfpAppearanceTeams.add(game.awayTeam);
     }
   }
 
   if (isFcsGame(notes)) {
     if (!tracker.fcsAppearanceTeams.has(game.homeTeam)) {
-      homeBonus += getFcsAppearanceBonus(notes);
+      homeBonus += getFcsAppearanceBonus(game.homeTeam, tracker);
       tracker.fcsAppearanceTeams.add(game.homeTeam);
     }
     if (!tracker.fcsAppearanceTeams.has(game.awayTeam)) {
-      awayBonus += getFcsAppearanceBonus(notes);
+      awayBonus += getFcsAppearanceBonus(game.awayTeam, tracker);
       tracker.fcsAppearanceTeams.add(game.awayTeam);
     }
   }
@@ -236,20 +252,20 @@ export function calculatePostseasonGameBonusPoints({
     if (homeWin) {
       homeBonus += getUnderdogUpsetBonus(spreadHome);
       if (isCfpGame(notes)) {
-        homeBonus += getRoundWinBonus(notes, "home");
+        homeBonus += 1;
       }
       if (isFcsGame(notes)) {
-        homeBonus += getRoundWinBonus(notes, "home");
+        homeBonus += 1;
       }
     }
 
     if (awayWin) {
       awayBonus += getUnderdogUpsetBonus(spreadAway);
       if (isCfpGame(notes)) {
-        awayBonus += getRoundWinBonus(notes, "away");
+        awayBonus += 1;
       }
       if (isFcsGame(notes)) {
-        awayBonus += getRoundWinBonus(notes, "away");
+        awayBonus += 1;
       }
     }
   }
