@@ -245,10 +245,10 @@ export function buildSeasonSummaries(
   const periodSummaries: Record<string, PeriodSummary[]> = {};
 
   const postseasonBonusTracker = createPostseasonBonusTracker();
-  const postseasonPayload = periodPayloads.find((payload) => payload.periodValue === POSTSEASON_PERIOD.value);
-  if (postseasonPayload) {
-    addPostseasonByeTeams(postseasonBonusTracker, postseasonPayload.games);
-  }
+  addPostseasonByeTeams(
+    postseasonBonusTracker,
+    periodPayloads.flatMap((payload) => payload.games),
+  );
 
   for (const periodPayload of periodPayloads) {
     const managerSummaryMap = new Map<string, WeekSummary>();

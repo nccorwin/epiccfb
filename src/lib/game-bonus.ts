@@ -122,6 +122,14 @@ export function addPostseasonByeTeams(
   }
 }
 
+function getRoundWinBonus(notes: string | null | undefined) {
+  if (!notes) return 0;
+  if (notes.includes("National Championship") || notes === "FCS Championship") return 3;
+  if (notes.includes("Semifinal") || notes.includes("Semifinals")) return 2;
+  if (notes.includes("Quarterfinal") || notes.includes("Second Round") || notes.includes("First Round") || notes.includes("FCS Championship")) return 1;
+  return 0;
+}
+
 export function calculateGameBonusPoints({
   game,
   spreadHome,
@@ -180,21 +188,15 @@ export function calculateGameBonusPoints({
 
   if (homeWin) {
     homeBonus += getUnderdogUpsetBonus(spreadHome);
-    if (isCfpGame(notes)) {
-      homeBonus += 1;
-    }
-    if (isFcsGame(notes)) {
-      homeBonus += 1;
+    if (isCfpGame(notes) || isFcsGame(notes)) {
+      homeBonus += getRoundWinBonus(notes);
     }
   }
 
   if (awayWin) {
     awayBonus += getUnderdogUpsetBonus(spreadAway);
-    if (isCfpGame(notes)) {
-      awayBonus += 1;
-    }
-    if (isFcsGame(notes)) {
-      awayBonus += 1;
+    if (isCfpGame(notes) || isFcsGame(notes)) {
+      awayBonus += getRoundWinBonus(notes);
     }
   }
 
@@ -251,22 +253,12 @@ export function calculatePostseasonGameBonusPoints({
 
     if (homeWin) {
       homeBonus += getUnderdogUpsetBonus(spreadHome);
-      if (isCfpGame(notes)) {
-        homeBonus += 1;
-      }
-      if (isFcsGame(notes)) {
-        homeBonus += 1;
-      }
+      homeBonus += getRoundWinBonus(notes);
     }
 
     if (awayWin) {
       awayBonus += getUnderdogUpsetBonus(spreadAway);
-      if (isCfpGame(notes)) {
-        awayBonus += 1;
-      }
-      if (isFcsGame(notes)) {
-        awayBonus += 1;
-      }
+      awayBonus += getRoundWinBonus(notes);
     }
   }
 

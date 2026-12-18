@@ -246,6 +246,8 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
   const [cfpMatchupInfo, setCfpMatchupInfo] = useState<CfpMatchupInfo[]>([]);
   const [cfpGameIds, setCfpGameIds] = useState<number[]>([]);
   const [priorFcsFirstRoundTeams, setPriorFcsFirstRoundTeams] = useState<string[]>([]);
+  const [priorFcsByeTeams, setPriorFcsByeTeams] = useState<string[]>([]);
+  const [priorCfpByeTeams, setPriorCfpByeTeams] = useState<string[]>([]);
   const [selectedView, setSelectedView] = useState<SeasonPeriodValue>(() => getCurrentSeasonPeriod(CURRENT_SEASON));
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
@@ -276,6 +278,8 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
         setCfpMatchupInfo(Array.isArray(postPayload?.cfpMatchupInfo) ? postPayload.cfpMatchupInfo : []);
         setCfpGameIds(Array.isArray(postPayload?.cfpGameIds) ? postPayload.cfpGameIds : []);
         setPriorFcsFirstRoundTeams(Array.isArray(postPayload?.priorFcsFirstRoundTeams) ? postPayload.priorFcsFirstRoundTeams : []);
+        setPriorFcsByeTeams(Array.isArray(postPayload?.priorFcsByeTeams) ? postPayload.priorFcsByeTeams : []);
+        setPriorCfpByeTeams(Array.isArray(postPayload?.priorCfpByeTeams) ? postPayload.priorCfpByeTeams : []);
       } else {
         const weekNum = Number(selectedView);
         const weekRes = await fetch(`/api/cfdb?season=${targetSeason}&week=${weekNum}&type=weekData`);
@@ -286,6 +290,8 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
         setCfpMatchupInfo([]);
         setCfpGameIds([]);
         setPriorFcsFirstRoundTeams(Array.isArray(weekPayload?.priorFcsFirstRoundTeams) ? weekPayload.priorFcsFirstRoundTeams : []);
+        setPriorFcsByeTeams(Array.isArray(weekPayload?.priorFcsByeTeams) ? weekPayload.priorFcsByeTeams : []);
+        setPriorCfpByeTeams(Array.isArray(weekPayload?.priorCfpByeTeams) ? weekPayload.priorCfpByeTeams : []);
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to load scoreboard data.");
@@ -346,9 +352,21 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
       .filter((game) => !excludedCfpGameIds.has(game.id))
       .filter(isFbsFcsGame)
       .map((game) => ({ kind: "game" as const, game }));
-    const cfpGames = cfpMatchupInfo.map((matchup) => ({ kind: "cfp" as const, matchup }));
+    const cfpGames = cfpMatchupInfo
+      .filter((matchup) => matchup.gameId != null || (matchup.homeTeam != null && matchup.awayTeam != null))
+      .map((matchup) => ({ kind: "cfp" as const, matchup }));
 
-    return [...regularGames, ...cfpGames].sort((left, right) => {
+    const seen = new Set<string>();
+    const deduplicated = [...regularGames, ...cfpGames].filter((item) => {
+      const key = item.kind === "game"
+        ? `game:${item.game.id}`
+        : `cfp:${item.matchup.gameId ?? `${item.matchup.roundName}:${item.matchup.homeTeam}:${item.matchup.awayTeam}`}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    return deduplicated.sort((left, right) => {
       const leftDate = left.kind === "game"
         ? new Date(left.game.startDate).getTime()
         : new Date(left.matchup.startDate ?? 0).getTime();
@@ -375,7 +393,15 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
     if (isPostseason) {
       return [];
     }
-    return games.filter(isFbsFcsGame);
+
+    const seen = new Set<number>();
+    return games.filter((game) => {
+      if (!isFbsFcsGame(game)) return false;
+      if ((game.notes ?? "").includes("College Football Playoff")) return false;
+      if (seen.has(game.id)) return false;
+      seen.add(game.id);
+      return true;
+    });
   }, [games, isPostseason]);
 
   const sortedGames = useMemo(() => {
@@ -444,7 +470,13 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
     const tracker = createPostseasonBonusTracker();
     addPostseasonByeTeams(tracker, games);
     for (const team of priorFcsFirstRoundTeams) {
-      tracker.fcsAppearanceTeams.add(team);
+      tracker.fcsAppearanceTeams.add(normalizeTeamName(team));
+    }
+    for (const team of priorFcsByeTeams) {
+      tracker.fcsByeTeams.add(normalizeTeamName(team));
+    }
+    for (const team of priorCfpByeTeams) {
+      tracker.cfpByeTeams.add(normalizeTeamName(team));
     }
 
     for (const item of postseasonItems) {
@@ -497,13 +529,20 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
     }
 
     return scored;
-  }, [getLineForGame, postseasonItems, priorFcsFirstRoundTeams]);
+  }, [getLineForGame, postseasonItems, priorFcsFirstRoundTeams, priorFcsByeTeams, priorCfpByeTeams]);
 
   const regularScoringById = useMemo(() => {
     const scored = new Map<number, PostseasonScoringResult>();
     const tracker = createPostseasonBonusTracker();
+    addPostseasonByeTeams(tracker, sortedGames);
     for (const team of priorFcsFirstRoundTeams) {
-      tracker.fcsAppearanceTeams.add(team);
+      tracker.fcsAppearanceTeams.add(normalizeTeamName(team));
+    }
+    for (const team of priorFcsByeTeams) {
+      tracker.fcsByeTeams.add(normalizeTeamName(team));
+    }
+    for (const team of priorCfpByeTeams) {
+      tracker.cfpByeTeams.add(normalizeTeamName(team));
     }
 
     for (const game of sortedGames) {
@@ -546,7 +585,7 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
     }
 
     return scored;
-  }, [getLineForGame, sortedGames, priorFcsFirstRoundTeams]);
+  }, [getLineForGame, sortedGames, priorFcsFirstRoundTeams, priorFcsByeTeams, priorCfpByeTeams]);
 
   function getLineForGame(game: { homeTeam: string; awayTeam: string }) {
     return lineByGame.get(`${normalizeTeamName(game.homeTeam)}|${normalizeTeamName(game.awayTeam)}`);

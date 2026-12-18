@@ -200,6 +200,51 @@ async function getPriorFcsFirstRoundTeams(season: number, throughWeek: number) {
   return [];
 }
 
+async function getPriorFcsByeTeams(season: number, throughWeek: number) {
+  const cache = await readScoreboardCache(season);
+  const firstRoundTeams = new Set<string>();
+  const secondRoundTeams = new Set<string>();
+
+  if (cache?.weeks) {
+    for (let week = 0; week <= throughWeek; week += 1) {
+      const weekData = cache.weeks[String(week)];
+      for (const game of weekData?.games ?? []) {
+        const notes = game.notes ?? "";
+        if (notes.includes("FCS Championship") && notes.includes("First Round")) {
+          firstRoundTeams.add(canonicalizeTeamName(game.homeTeam));
+          firstRoundTeams.add(canonicalizeTeamName(game.awayTeam));
+        }
+        if (notes.includes("FCS Championship") && notes.includes("Second Round")) {
+          secondRoundTeams.add(canonicalizeTeamName(game.homeTeam));
+          secondRoundTeams.add(canonicalizeTeamName(game.awayTeam));
+        }
+      }
+    }
+  }
+
+  return Array.from(secondRoundTeams).filter((team) => !firstRoundTeams.has(team));
+}
+
+async function getPriorCfpByeTeams(season: number) {
+  const cache = await readScoreboardCache(season);
+  const firstRoundTeams = new Set<string>();
+  const laterRoundTeams = new Set<string>();
+
+  for (const game of cache?.postseason?.games ?? []) {
+    const notes = game.notes ?? "";
+    if (notes.includes("College Football Playoff") && notes.includes("First Round")) {
+      firstRoundTeams.add(canonicalizeTeamName(game.homeTeam));
+      firstRoundTeams.add(canonicalizeTeamName(game.awayTeam));
+    }
+    if (notes.includes("College Football Playoff") && (notes.includes("Quarterfinal") || notes.includes("Semifinal") || notes.includes("National Championship"))) {
+      laterRoundTeams.add(canonicalizeTeamName(game.homeTeam));
+      laterRoundTeams.add(canonicalizeTeamName(game.awayTeam));
+    }
+  }
+
+  return Array.from(laterRoundTeams).filter((team) => !firstRoundTeams.has(team));
+}
+
 function mapGameResult(game: Game): CfdbGameResult {
   return {
     id: game.id,
@@ -390,10 +435,14 @@ export async function getGameResultsForWeek(season: number, week: number): Promi
 export async function getWeekData(season: number, week: number) {
   const cached = await readCachedWeekData(season, week);
   const priorFcsFirstRoundTeams = await getPriorFcsFirstRoundTeams(season, week - 1);
+  const priorFcsByeTeams = await getPriorFcsByeTeams(season, week - 1);
+  const priorCfpByeTeams = await getPriorCfpByeTeams(season);
   if (cached) {
     return {
       ...cached,
       priorFcsFirstRoundTeams,
+      priorFcsByeTeams,
+      priorCfpByeTeams,
     };
   }
 
@@ -401,6 +450,8 @@ export async function getWeekData(season: number, week: number) {
   return {
     ...data,
     priorFcsFirstRoundTeams,
+    priorFcsByeTeams,
+    priorCfpByeTeams,
   };
 }
 
@@ -522,6 +573,8 @@ export async function getPostseasonData(season: number) {
   })();
 
   const priorFcsFirstRoundTeams = await getPriorFcsFirstRoundTeams(season, 14);
+  const priorFcsByeTeams = await getPriorFcsByeTeams(season, 14);
+  const priorCfpByeTeams = await getPriorCfpByeTeams(season);
   const postseasonGames = sortGamesByStartDate(base.games.filter((game) => !isFcsSecondRoundGame(game)));
   const postseasonGameIds = new Set(postseasonGames.map((game) => game.id));
   const postseasonLines = base.lines.filter((line) => postseasonGameIds.has(line.id));
@@ -531,5 +584,7 @@ export async function getPostseasonData(season: number) {
     games: postseasonGames,
     lines: postseasonLines,
     priorFcsFirstRoundTeams,
+    priorFcsByeTeams,
+    priorCfpByeTeams,
   };
 }
