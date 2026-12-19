@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { fetchCurrentSeasonLeagueContext } from "@/lib/active-league";
 import { CURRENT_SEASON } from "@/lib/current-season";
 import { calculateTeamGamePoints } from "@/lib/scoring";
-import { addPostseasonByeTeams, calculateGameBonusPoints, calculatePostseasonGameBonusPoints, createPostseasonBonusTracker } from "@/lib/game-bonus";
+import { calculateGameBonusPoints, createEmptyPlayoffEntryRounds, getCfpMatchupNotes, type PlayoffEntryRounds } from "@/lib/game-bonus";
 import { canonicalizeTeamName } from "@/lib/team-name";
 import { getCurrentSeasonPeriod, getSeasonPeriodLabel, POSTSEASON_PERIOD, SEASON_PERIODS, type SeasonPeriodValue } from "@/lib/season-periods";
 import { getOwnerByTeamForPeriod, type SeasonHistoryManager } from "@/lib/season-summary";
@@ -147,11 +147,7 @@ function GameCard({
     spreadAway,
     completed: game.completed,
   });
-  const computedBonusPoints = bonusPoints ?? calculateGameBonusPoints({
-    game,
-    spreadHome,
-    spreadAway,
-  });
+  const computedBonusPoints = bonusPoints ?? { home: 0, away: 0 };
 
   const homeWon = game.completed && game.homePoints != null && game.awayPoints != null && game.homePoints > game.awayPoints;
   const awayWon = game.completed && game.homePoints != null && game.awayPoints != null && game.awayPoints > game.homePoints;
@@ -245,9 +241,7 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
   const [lines, setLines] = useState<LineResult[]>([]);
   const [cfpMatchupInfo, setCfpMatchupInfo] = useState<CfpMatchupInfo[]>([]);
   const [cfpGameIds, setCfpGameIds] = useState<number[]>([]);
-  const [priorFcsFirstRoundTeams, setPriorFcsFirstRoundTeams] = useState<string[]>([]);
-  const [priorFcsByeTeams, setPriorFcsByeTeams] = useState<string[]>([]);
-  const [priorCfpByeTeams, setPriorCfpByeTeams] = useState<string[]>([]);
+  const [playoffEntryRounds, setPlayoffEntryRounds] = useState<PlayoffEntryRounds>(createEmptyPlayoffEntryRounds);
   const [selectedView, setSelectedView] = useState<SeasonPeriodValue>(() => getCurrentSeasonPeriod(CURRENT_SEASON));
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
@@ -277,9 +271,7 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
         setLines(Array.isArray(postPayload?.lines) ? postPayload.lines : []);
         setCfpMatchupInfo(Array.isArray(postPayload?.cfpMatchupInfo) ? postPayload.cfpMatchupInfo : []);
         setCfpGameIds(Array.isArray(postPayload?.cfpGameIds) ? postPayload.cfpGameIds : []);
-        setPriorFcsFirstRoundTeams(Array.isArray(postPayload?.priorFcsFirstRoundTeams) ? postPayload.priorFcsFirstRoundTeams : []);
-        setPriorFcsByeTeams(Array.isArray(postPayload?.priorFcsByeTeams) ? postPayload.priorFcsByeTeams : []);
-        setPriorCfpByeTeams(Array.isArray(postPayload?.priorCfpByeTeams) ? postPayload.priorCfpByeTeams : []);
+        setPlayoffEntryRounds(postPayload?.playoffEntryRounds ?? createEmptyPlayoffEntryRounds());
       } else {
         const weekNum = Number(selectedView);
         const weekRes = await fetch(`/api/cfdb?season=${targetSeason}&week=${weekNum}&type=weekData`);
@@ -289,9 +281,7 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
         setLines(Array.isArray(weekPayload?.lines) ? weekPayload.lines : []);
         setCfpMatchupInfo([]);
         setCfpGameIds([]);
-        setPriorFcsFirstRoundTeams(Array.isArray(weekPayload?.priorFcsFirstRoundTeams) ? weekPayload.priorFcsFirstRoundTeams : []);
-        setPriorFcsByeTeams(Array.isArray(weekPayload?.priorFcsByeTeams) ? weekPayload.priorFcsByeTeams : []);
-        setPriorCfpByeTeams(Array.isArray(weekPayload?.priorCfpByeTeams) ? weekPayload.priorCfpByeTeams : []);
+        setPlayoffEntryRounds(weekPayload?.playoffEntryRounds ?? createEmptyPlayoffEntryRounds());
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to load scoreboard data.");
@@ -467,17 +457,6 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
 
   const postseasonScoringByKey = useMemo(() => {
     const scored = new Map<string, PostseasonScoringResult>();
-    const tracker = createPostseasonBonusTracker();
-    addPostseasonByeTeams(tracker, games);
-    for (const team of priorFcsFirstRoundTeams) {
-      tracker.fcsAppearanceTeams.add(normalizeTeamName(team));
-    }
-    for (const team of priorFcsByeTeams) {
-      tracker.fcsByeTeams.add(normalizeTeamName(team));
-    }
-    for (const team of priorCfpByeTeams) {
-      tracker.cfpByeTeams.add(normalizeTeamName(team));
-    }
 
     for (const item of postseasonItems) {
       const key = getPostseasonItemKey(item);
@@ -488,7 +467,7 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
           awayTeam: item.matchup.awayTeam ?? "",
           homePoints: item.matchup.homePoints,
           awayPoints: item.matchup.awayPoints,
-          notes: item.matchup.roundName ? `College Football Playoff ${item.matchup.roundName}` : null,
+          notes: getCfpMatchupNotes(item.matchup.roundName),
         };
 
       if (game.homePoints == null || game.awayPoints == null) {
@@ -512,7 +491,7 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
         spreadAway,
         completed: "completed" in game ? game.completed : true,
       });
-      const bonusPoints = calculatePostseasonGameBonusPoints({
+      const bonusPoints = calculateGameBonusPoints({
         game: {
           homeTeam: normalizeTeamName(game.homeTeam),
           awayTeam: normalizeTeamName(game.awayTeam),
@@ -522,28 +501,17 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
         },
         spreadHome,
         spreadAway,
-        tracker,
+        entryRounds: playoffEntryRounds,
       });
 
       scored.set(key, { breakdown, bonusPoints });
     }
 
     return scored;
-  }, [getLineForGame, postseasonItems, priorFcsFirstRoundTeams, priorFcsByeTeams, priorCfpByeTeams]);
+  }, [getLineForGame, postseasonItems, playoffEntryRounds]);
 
   const regularScoringById = useMemo(() => {
     const scored = new Map<number, PostseasonScoringResult>();
-    const tracker = createPostseasonBonusTracker();
-    addPostseasonByeTeams(tracker, sortedGames);
-    for (const team of priorFcsFirstRoundTeams) {
-      tracker.fcsAppearanceTeams.add(normalizeTeamName(team));
-    }
-    for (const team of priorFcsByeTeams) {
-      tracker.fcsByeTeams.add(normalizeTeamName(team));
-    }
-    for (const team of priorCfpByeTeams) {
-      tracker.cfpByeTeams.add(normalizeTeamName(team));
-    }
 
     for (const game of sortedGames) {
       if (!game.completed || game.homePoints == null || game.awayPoints == null) {
@@ -561,31 +529,24 @@ export default function ScoreboardPage({ currentUser }: { currentUser: Scoreboar
         spreadAway,
         completed: game.completed,
       });
-      const notes = game.notes ?? null;
-      const bonusPoints = notes && (notes.includes("College Football Playoff") || notes.includes("FCS Championship"))
-        ? calculatePostseasonGameBonusPoints({
-          game: {
-            homeTeam: normalizeTeamName(game.homeTeam),
-            awayTeam: normalizeTeamName(game.awayTeam),
-            homePoints: game.homePoints,
-            awayPoints: game.awayPoints,
-            notes,
-          },
-          spreadHome,
-          spreadAway,
-          tracker,
-        })
-        : calculateGameBonusPoints({
-          game,
-          spreadHome,
-          spreadAway,
-        });
+      const bonusPoints = calculateGameBonusPoints({
+        game: {
+          homeTeam: normalizeTeamName(game.homeTeam),
+          awayTeam: normalizeTeamName(game.awayTeam),
+          homePoints: game.homePoints,
+          awayPoints: game.awayPoints,
+          notes: game.notes,
+        },
+        spreadHome,
+        spreadAway,
+        entryRounds: playoffEntryRounds,
+      });
 
       scored.set(game.id, { breakdown, bonusPoints });
     }
 
     return scored;
-  }, [getLineForGame, sortedGames, priorFcsFirstRoundTeams, priorFcsByeTeams, priorCfpByeTeams]);
+  }, [getLineForGame, sortedGames, playoffEntryRounds]);
 
   function getLineForGame(game: { homeTeam: string; awayTeam: string }) {
     return lineByGame.get(`${normalizeTeamName(game.homeTeam)}|${normalizeTeamName(game.awayTeam)}`);

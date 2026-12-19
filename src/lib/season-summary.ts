@@ -1,7 +1,7 @@
 import { calculateTeamGamePoints } from "@/lib/scoring";
 import { canonicalizeTeamName } from "@/lib/team-name";
 import { POSTSEASON_PERIOD, SEASON_PERIODS, type SeasonPeriodValue } from "@/lib/season-periods";
-import { addPostseasonByeTeams, calculatePostseasonGameBonusPoints, createPostseasonBonusTracker } from "@/lib/game-bonus";
+import { buildPlayoffEntryRounds, calculateGameBonusPoints, getCfpMatchupNotes } from "@/lib/game-bonus";
 
 export type SeasonHistoryManager = {
   key: string;
@@ -244,10 +244,15 @@ export function buildSeasonSummaries(
   const managerTeamTotals: Record<string, Record<string, TeamSummary>> = {};
   const periodSummaries: Record<string, PeriodSummary[]> = {};
 
-  const postseasonBonusTracker = createPostseasonBonusTracker();
-  addPostseasonByeTeams(
-    postseasonBonusTracker,
-    periodPayloads.flatMap((payload) => payload.games),
+  const playoffEntryRounds = buildPlayoffEntryRounds(
+    periodPayloads.flatMap((payload) => [
+      ...payload.games,
+      ...(payload.cfpMatchupInfo ?? []).map((matchup) => ({
+        homeTeam: matchup.homeTeam,
+        awayTeam: matchup.awayTeam,
+        notes: getCfpMatchupNotes(matchup.roundName),
+      })),
+    ]),
   );
 
   for (const periodPayload of periodPayloads) {
@@ -298,7 +303,7 @@ export function buildSeasonSummaries(
         spreadAway,
         completed: game.completed,
       });
-      const bonusPoints = calculatePostseasonGameBonusPoints({
+      const bonusPoints = calculateGameBonusPoints({
         game: {
           homeTeam: normalizeTeamName(game.homeTeam),
           awayTeam: normalizeTeamName(game.awayTeam),
@@ -308,7 +313,7 @@ export function buildSeasonSummaries(
         },
         spreadHome,
         spreadAway,
-        tracker: postseasonBonusTracker,
+        entryRounds: playoffEntryRounds,
       });
 
       const homeTeam = normalizeTeamName(game.homeTeam);

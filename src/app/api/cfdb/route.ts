@@ -1,6 +1,6 @@
 ﻿import { NextResponse } from "next/server";
 import { calculateTeamGamePoints } from "@/lib/scoring";
-import { calculateGameBonusPoints, calculatePostseasonGameBonusPoints, createPostseasonBonusTracker } from "@/lib/game-bonus";
+import { calculateGameBonusPoints } from "@/lib/game-bonus";
 import { CFDB_BASE_URL, getGameResultsForWeek, getLineDataForWeek, getPostseasonData, getWeekData } from "@/lib/cfdb";
 import { CURRENT_SEASON } from "@/lib/current-season";
 import { canonicalizeTeamName } from "@/lib/team-name";
@@ -50,11 +50,7 @@ export async function GET(request: Request) {
     }
 
     if (action === "weekScoring") {
-      const { lines, games, priorFcsFirstRoundTeams } = await getWeekData(season, week);
-      const tracker = createPostseasonBonusTracker();
-      for (const team of Array.isArray(priorFcsFirstRoundTeams) ? priorFcsFirstRoundTeams : []) {
-        tracker.fcsAppearanceTeams.add(team);
-      }
+      const { lines, games, playoffEntryRounds } = await getWeekData(season, week);
       const scored = [...games].sort((left, right) => {
         const leftDate = new Date(left.startDate).getTime();
         const rightDate = new Date(right.startDate).getTime();
@@ -74,25 +70,12 @@ export async function GET(request: Request) {
           spreadAway,
           completed: game.completed,
         });
-        const notes = game.notes ?? null;
-        const bonusPoints = notes && (notes.includes("College Football Playoff") || notes.includes("FCS Championship"))
-          ? calculatePostseasonGameBonusPoints({
-            game: {
-              homeTeam: normalizeTeamName(game.homeTeam),
-              awayTeam: normalizeTeamName(game.awayTeam),
-              homePoints: game.homePoints,
-              awayPoints: game.awayPoints,
-              notes,
-            },
-            spreadHome,
-            spreadAway,
-            tracker,
-          })
-          : calculateGameBonusPoints({
-            game,
-            spreadHome,
-            spreadAway,
-          });
+        const bonusPoints = calculateGameBonusPoints({
+          game,
+          spreadHome,
+          spreadAway,
+          entryRounds: playoffEntryRounds,
+        });
 
         return {
           matchupId: game.id,
